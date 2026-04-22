@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Manage Timetable — SmartAttend{% endblock %}
+{% block page_title %}Manage Timetable{% endblock %}
+{% block page_sub %}Create and manage weekly class schedule{% endblock %}
+{% block extra_styles %}
+<style>
+.day-tab { cursor:pointer; padding:8px 18px; border-radius:8px; font-size:0.82rem; font-weight:600; border:1px solid var(--border); color:var(--muted); transition:all 0.2s; background:var(--surface2); }
+.day-tab.active { background:var(--accent); color:#000; border-color:var(--accent); }
+.day-tab.today { border-color:var(--accent); color:var(--accent); }
+.day-panel { display:none; }
+.day-panel.active { display:block; }
+.class-card { background:var(--surface2); border:1px solid var(--border); border-radius:12px; padding:16px 20px; margin-bottom:10px; display:flex; align-items:center; gap:16px; transition:border-color 0.2s; position:relative; overflow:hidden; }
+.class-card:hover { border-color:var(--accent); }
+.class-card::before { content:''; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--accent2); }
+.period-badge { width:38px; height:38px; border-radius:10px; background:rgba(0,149,255,0.12); color:var(--accent2); display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-weight:700; font-size:0.85rem; flex-shrink:0; }
+</style>
+{% endblock %}
+{% block content %}
+
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px">
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    {% for day in days %}
+    <button class="day-tab {% if day == today %}today{% endif %}" onclick="showDay('{{ day }}')" id="tab-{{ day }}">{{ day }}</button>
+    {% endfor %}
+  </div>
+  <button class="btn btn-primary" onclick="document.getElementById('add-modal').classList.add('open')">
+    <i class="fas fa-plus"></i> Add Class
+  </button>
+</div>
+
+{% for day in days %}
+<div class="day-panel" id="panel-{{ day }}">
+  <div style="margin-bottom:14px;font-size:0.78rem;color:var(--muted);font-family:var(--mono)">{{ timetable_data[day]|length }} classes on {{ day }}</div>
+  {% for slot in timetable_data[day] %}
+  <div class="class-card">
+    <div class="period-badge">P{{ slot.period }}</div>
+    <div style="flex:1">
+      <div style="font-weight:700;font-size:0.95rem">{{ slot.subject }}</div>
+      <div style="font-family:var(--mono);font-size:0.75rem;color:var(--muted);margin-top:2px">{{ slot.time_start }} — {{ slot.time_end }}</div>
+      <div style="display:flex;gap:14px;margin-top:5px;flex-wrap:wrap">
+        <span style="font-size:0.78rem;color:var(--muted)"><i class="fas fa-chalkboard-teacher"></i> {{ slot.teacher }}</span>
+        <span style="font-size:0.78rem;color:var(--muted)"><i class="fas fa-door-open"></i> {{ slot.room }}</span>
+      </div>
+    </div>
+    <button class="btn btn-danger btn-sm" onclick="deleteSlot({{ slot.id }})"><i class="fas fa-trash"></i></button>
+  </div>
+  {% else %}
+  <div style="text-align:center;color:var(--muted);padding:40px;background:var(--surface2);border-radius:12px;border:1px dashed var(--border)">No classes for {{ day }}. Click "Add Class" to add one.</div>
+  {% endfor %}
+</div>
+{% endfor %}
+
+<!-- Add Modal -->
+<div class="modal-overlay" id="add-modal">
+  <div class="modal">
+    <div class="modal-title"><i class="fas fa-plus" style="color:var(--accent);margin-right:8px"></i>Add New Class</div>
+    <div class="grid-2">
+      <div class="form-group">
+        <label>Day</label>
+        <select id="f-day">
+          <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+          <option>Thursday</option><option>Friday</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Period</label>
+        <select id="f-period">
+          <option value="1">Period 1</option><option value="2">Period 2</option>
+          <option value="3">Period 3</option><option value="4">Period 4</option>
+          <option value="5">Period 5</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Start Time</label>
+        <input type="text" id="f-start" placeholder="09:00"/>
+      </div>
+      <div class="form-group">
+        <label>End Time</label>
+        <input type="text" id="f-end" placeholder="09:55"/>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Subject</label>
+      <input type="text" id="f-subject" placeholder="e.g. Machine Learning"/>
+    </div>
+    <div class="form-group">
+      <label>Teacher</label>
+      <input type="text" id="f-teacher" placeholder="e.g. Dr. Smitha"/>
+    </div>
+    <div class="form-group">
+      <label>Room</label>
+      <input type="text" id="f-room" placeholder="e.g. CS-103"/>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="document.getElementById('add-modal').classList.remove('open')">Cancel</button>
+      <button class="btn btn-primary" onclick="addSlot()"><i class="fas fa-save"></i> Save</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function showDay(day) {
+  document.querySelectorAll('.day-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.day-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('panel-' + day).classList.add('active');
+  document.getElementById('tab-' + day).classList.add('active');
+}
+showDay('{{ today }}' in ['Monday','Tuesday','Wednesday','Thursday','Friday'] ? '{{ today }}' : 'Monday');
+
+async function addSlot() {
+  const data = {
+    day: document.getElementById('f-day').value,
+    period: document.getElementById('f-period').value,
+    time_start: document.getElementById('f-start').value,
+    time_end: document.getElementById('f-end').value,
+    subject: document.getElementById('f-subject').value,
+    teacher: document.getElementById('f-teacher').value,
+    room: document.getElementById('f-room').value
+  };
+  if (!data.subject || !data.teacher || !data.room || !data.time_start || !data.time_end) {
+    toast('Please fill all fields', 'error'); return;
+  }
+  const res = await fetch('/api/timetable/add', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+  const r = await res.json();
+  if (r.success) { toast('Class added!'); setTimeout(() => location.reload(), 1000); }
+  else toast('Error adding class', 'error');
+}
+
+async function deleteSlot(id) {
+  if (!confirm('Delete this class?')) return;
+  const res = await fetch(`/api/timetable/delete/${id}`, {method:'DELETE'});
+  const r = await res.json();
+  if (r.success) { toast('Class deleted!'); setTimeout(() => location.reload(), 1000); }
+}
+</script>
+{% endblock %}

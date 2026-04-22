@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Settings — SmartAttend{% endblock %}
+{% block page_title %}Security Settings{% endblock %}
+{% block page_sub %}Manage your account security and MFA{% endblock %}
+
+{% block content %}
+<div style="max-width:580px">
+  <div class="card" style="margin-bottom:20px">
+    <div class="card-header">
+      <span class="card-title">Multi-Factor Authentication</span>
+      <span class="pill {% if mfa_enabled %}pill-present{% else %}pill-absent{% endif %}">
+        {% if mfa_enabled %}ENABLED{% else %}DISABLED{% endif %}
+      </span>
+    </div>
+    <div style="display:flex;gap:12px;align-items:flex-start;padding:14px;background:rgba(0,149,255,0.06);border:1px solid rgba(0,149,255,0.2);border-radius:10px;margin-bottom:20px;font-size:0.875rem">
+      <i class="fas fa-shield-halved" style="color:var(--accent2);margin-top:2px;font-size:1.1rem;flex-shrink:0"></i>
+      <div>
+        <strong>What is MFA?</strong>
+        <p style="color:var(--muted);margin-top:4px;font-size:0.82rem">When enabled, after entering your password you will receive a 6-digit OTP on your email. This prevents unauthorized access even if your password is stolen.</p>
+      </div>
+    </div>
+    <div id="settings-error" class="alert alert-error" style="display:none"></div>
+    <div id="settings-success" class="alert alert-success" style="display:none"></div>
+    <div class="form-group">
+      <label>Your Email Address</label>
+      <input type="email" id="email-input" value="{{ email }}" placeholder="e.g. yourname@gmail.com"/>
+      <div style="font-size:0.75rem;color:var(--muted);margin-top:5px">OTP codes will be sent to this email when MFA is enabled.</div>
+    </div>
+    <div class="form-group">
+      <label>MFA Status</label>
+      <div style="display:flex;align-items:center;gap:14px;padding:12px;background:var(--surface2);border-radius:8px;border:1px solid var(--border)">
+        <div style="flex:1;font-size:0.875rem">
+          <div style="font-weight:600">Enable Two-Factor Authentication</div>
+          <div style="color:var(--muted);font-size:0.8rem;margin-top:2px">Require OTP on every login</div>
+        </div>
+        <label style="position:relative;display:inline-block;width:46px;height:26px;cursor:pointer">
+          <input type="checkbox" id="mfa-toggle" {% if mfa_enabled %}checked{% endif %} style="opacity:0;width:0;height:0"/>
+          <span id="toggle-track" style="position:absolute;inset:0;border-radius:13px;background:{% if mfa_enabled %}var(--accent){% else %}var(--border){% endif %};transition:background 0.2s;"></span>
+          <span id="toggle-thumb" style="position:absolute;top:3px;left:{% if mfa_enabled %}23px{% else %}3px{% endif %};width:20px;height:20px;border-radius:50%;background:#fff;transition:left 0.2s;box-shadow:0 1px 4px rgba(0,0,0,0.3);"></span>
+        </label>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="saveSettings()">
+        <i class="fas fa-save"></i> Save Settings
+      </button>
+      <button class="btn btn-secondary" onclick="testOtp()">
+        <i class="fas fa-paper-plane"></i> Send Test OTP
+      </button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title" style="margin-bottom:16px">How MFA Works</div>
+    <div style="display:flex;flex-direction:column;gap:14px;font-size:0.875rem">
+      <div style="display:flex;gap:12px">
+        <div style="width:28px;height:28px;background:rgba(0,229,160,0.15);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-family:var(--mono);font-size:0.72rem;color:var(--accent)">1</div>
+        <div><b>Enter username + password</b><br/><span style="color:var(--muted)">Standard login as usual</span></div>
+      </div>
+      <div style="display:flex;gap:12px">
+        <div style="width:28px;height:28px;background:rgba(0,229,160,0.15);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-family:var(--mono);font-size:0.72rem;color:var(--accent)">2</div>
+        <div><b>Receive 6-digit OTP</b><br/><span style="color:var(--muted)">Sent instantly to your email</span></div>
+      </div>
+      <div style="display:flex;gap:12px">
+        <div style="width:28px;height:28px;background:rgba(0,229,160,0.15);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-family:var(--mono);font-size:0.72rem;color:var(--accent)">3</div>
+        <div><b>Enter OTP to complete login</b><br/><span style="color:var(--muted)">Valid for 5 minutes only</span></div>
+      </div>
+    </div>
+    <div style="margin-top:16px;padding:12px;background:var(--surface2);border-radius:8px;font-size:0.78rem;color:var(--muted)">
+      <i class="fas fa-terminal" style="color:var(--warn);margin-right:6px"></i>
+      <strong style="color:var(--warn)">Dev Mode:</strong> OTP codes are printed in the VS Code terminal.
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const toggle = document.getElementById('mfa-toggle');
+const track = document.getElementById('toggle-track');
+const thumb = document.getElementById('toggle-thumb');
+toggle.addEventListener('change', () => {
+  track.style.background = toggle.checked ? 'var(--accent)' : 'var(--border)';
+  thumb.style.left = toggle.checked ? '23px' : '3px';
+});
+async function saveSettings() {
+  const email = document.getElementById('email-input').value.trim();
+  const mfa_enabled = toggle.checked;
+  hideMessages();
+  const res = await fetch('/api/settings/update', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({email, mfa_enabled})
+  });
+  const data = await res.json();
+  if (data.success) showSuccess('Settings saved successfully!');
+  else showError(data.error);
+}
+async function testOtp() {
+  hideMessages();
+  const res = await fetch('/api/settings/test-otp', {method:'POST'});
+  const data = await res.json();
+  if (data.success) showSuccess(data.message + ' Check VS Code terminal!');
+  else showError(data.error);
+}
+function showSuccess(msg) {
+  const el = document.getElementById('settings-success');
+  el.style.display = 'flex';
+  el.innerHTML = '<i class="fas fa-check-circle"></i> ' + msg;
+}
+function showError(msg) {
+  const el = document.getElementById('settings-error');
+  el.style.display = 'flex';
+  el.innerHTML = '<i class="fas fa-exclamation-circle"></i> ' + msg;
+}
+function hideMessages() {
+  document.getElementById('settings-success').style.display = 'none';
+  document.getElementById('settings-error').style.display = 'none';
+}
+</script>
+{% endblock %}

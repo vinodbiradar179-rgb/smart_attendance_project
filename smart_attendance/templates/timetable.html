@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Timetable — SmartAttend{% endblock %}
+{% block page_title %}My Timetable{% endblock %}
+{% block page_sub %}Weekly class schedule — Monday to Friday{% endblock %}
+{% block extra_styles %}
+<style>
+.day-tabs { display:flex; gap:8px; margin-bottom:24px; flex-wrap:wrap; }
+.day-tab {
+  padding:8px 20px; border-radius:8px; border:1px solid var(--border);
+  background:var(--surface); color:var(--muted); cursor:pointer;
+  font-family:var(--mono); font-size:0.78rem; font-weight:600;
+  transition:all 0.2s; text-transform:uppercase; letter-spacing:0.06em;
+}
+.day-tab:hover { border-color:var(--accent); color:var(--accent); }
+.day-tab.active { background:var(--accent); color:#000; border-color:var(--accent); }
+.day-tab.today { border-color:var(--accent2); color:var(--accent2); }
+.day-tab.today.active { background:var(--accent); color:#000; border-color:var(--accent); }
+.day-panel { display:none; }
+.day-panel.active { display:block; }
+.period-card {
+  display:flex; align-items:center; gap:20px;
+  padding:18px 22px; margin-bottom:12px;
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:12px; transition:all 0.2s;
+  position:relative; overflow:hidden;
+}
+.period-card:hover { border-color:var(--accent); transform:translateX(4px); }
+.period-card.current-period { border-color:var(--accent); background:rgba(0,229,160,0.04); }
+.period-card.current-period::before {
+  content:''; position:absolute; left:0; top:0; bottom:0;
+  width:3px; background:var(--accent);
+}
+.period-num {
+  width:40px; height:40px; border-radius:10px;
+  background:var(--surface2); border:1px solid var(--border);
+  display:flex; align-items:center; justify-content:center;
+  font-family:var(--mono); font-size:0.85rem; font-weight:700;
+  color:var(--muted); flex-shrink:0;
+}
+.period-time {
+  font-family:var(--mono); font-size:0.75rem; color:var(--muted);
+  min-width:100px;
+}
+.period-subject { font-size:1rem; font-weight:700; color:var(--text); }
+.period-teacher { font-size:0.8rem; color:var(--muted); margin-top:3px; }
+.period-room {
+  margin-left:auto; padding:4px 12px;
+  background:var(--surface2); border:1px solid var(--border);
+  border-radius:20px; font-family:var(--mono); font-size:0.72rem;
+  color:var(--muted); flex-shrink:0;
+}
+.current-badge {
+  padding:3px 10px; background:rgba(0,229,160,0.15);
+  border:1px solid rgba(0,229,160,0.3); border-radius:20px;
+  font-size:0.68rem; color:var(--accent); font-family:var(--mono);
+  font-weight:700; flex-shrink:0;
+}
+.subject-colors { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:20px; }
+.subject-pill {
+  padding:4px 12px; border-radius:20px; font-size:0.72rem;
+  font-family:var(--mono); font-weight:600;
+}
+</style>
+{% endblock %}
+{% block content %}
+
+<!-- Today's highlight -->
+<div class="card" style="margin-bottom:24px;border-color:var(--accent)">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+    <div>
+      <div style="font-size:0.72rem;color:var(--accent);font-family:var(--mono);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:4px">Today is {{ today }}</div>
+      <div style="font-size:1rem;font-weight:700">
+        {% if timetable_data[today] %}
+        {{ timetable_data[today]|length }} classes scheduled today
+        {% else %}
+        No classes today — enjoy your day! 🎉
+        {% endif %}
+      </div>
+    </div>
+    {% if timetable_data[today] %}
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      {% for p in timetable_data[today] %}
+      <div style="padding:8px 14px;background:var(--surface2);border-radius:8px;border:1px solid var(--border);font-size:0.78rem">
+        <span style="color:var(--muted);font-family:var(--mono)">P{{ p.period }}</span>
+        <span style="font-weight:600;margin-left:6px">{{ p.subject }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Day tabs -->
+<div class="day-tabs">
+  {% for day in days %}
+  <button class="day-tab {% if day == today %}today{% endif %} {% if loop.first %}active{% endif %}"
+    onclick="showDay('{{ day }}', this)" id="tab-{{ day }}">
+    {{ day[:3] }}
+    {% if day == today %}<span style="margin-left:4px;font-size:0.6rem">●</span>{% endif %}
+  </button>
+  {% endfor %}
+</div>
+
+<!-- Day panels -->
+{% for day in days %}
+<div class="day-panel {% if loop.first %}active{% endif %}" id="panel-{{ day }}">
+  {% if timetable_data[day] %}
+  {% for p in timetable_data[day] %}
+  <div class="period-card" >
+    <div class="period-num">{{ p.period }}</div>
+    <div class="period-time"><i class="fas fa-clock" style="margin-right:5px;font-size:0.7rem"></i>{{ p.time_start }} — {{ p.time_end }}</div>
+    <div style="flex:1">
+      <div class="period-subject">{{ p.subject }}</div>
+      <div class="period-teacher"><i class="fas fa-chalkboard-teacher" style="margin-right:4px;font-size:0.72rem"></i>{{ p.teacher }}</div>
+    </div>
+    <div class="period-room"><i class="fas fa-door-open" style="margin-right:4px"></i>{{ p.room }}</div>
+  </div>
+  {% endfor %}
+  {% else %}
+  <div style="text-align:center;padding:60px;color:var(--muted)">
+    <i class="fas fa-calendar-xmark" style="font-size:2rem;margin-bottom:12px;display:block"></i>
+    No classes scheduled for {{ day }}
+  </div>
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}
+{% block scripts %}
+<script>
+function showDay(day, btn) {
+  document.querySelectorAll('.day-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.day-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('panel-' + day).classList.add('active');
+  btn.classList.add('active');
+}
+// Auto-open today's tab
+window.addEventListener('DOMContentLoaded', () => {
+  const today = '{{ today }}';
+  const tab = document.getElementById('tab-' + today);
+  if (tab) tab.click();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Subject Attendance — SmartAttend{% endblock %}
+{% block page_title %}Subject Attendance{% endblock %}
+{% block page_sub %}Per-subject attendance records{% endblock %}
+{% block content %}
+
+<!-- Subject Summary -->
+<div class="stats-grid" style="margin-bottom:24px">
+  {% for s in subject_summary %}
+  <div class="stat-card">
+    <div class="stat-label">{{ s.subject }}</div>
+    <div class="stat-value">{{ s.total_marked }}</div>
+    <div class="stat-sub">{{ s.unique_students }} students · {{ s.total_days }} days</div>
+    <i class="fas fa-book stat-icon"></i>
+  </div>
+  {% else %}
+  <div style="color:var(--muted);padding:20px">No subject attendance data yet.</div>
+  {% endfor %}
+</div>
+
+<!-- Date Filter -->
+<div class="card" style="margin-bottom:20px">
+  <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+    <div>
+      <label>Filter by Date</label>
+      <input type="date" id="date-input" value="{{ date_filter }}" style="width:200px"/>
+    </div>
+    <div style="margin-top:22px">
+      <button class="btn btn-primary" onclick="window.location.href='/admin/subject-attendance?date='+document.getElementById('date-input').value">
+        <i class="fas fa-search"></i> Load
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Records Table -->
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">Records for {{ date_filter }}</span>
+    <span style="font-size:0.78rem;color:var(--muted)">{{ records|length }} entries</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Student</th><th>Reg Number</th><th>Subject</th><th>Teacher</th><th>Marked At</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        <tr>
+          <td style="font-weight:600">{{ r.full_name }}</td>
+          <td style="font-family:var(--mono);font-size:0.8rem;color:var(--muted)">{{ r.reg_number }}</td>
+          <td style="font-weight:600;color:var(--accent2)">{{ r.subject }}</td>
+          <td style="font-size:0.82rem;color:var(--muted)">{{ r.teacher }}</td>
+          <td style="font-family:var(--mono);font-size:0.78rem;color:var(--muted)">{{ r.marked_at[11:16] if r.marked_at else '—' }}</td>
+          <td><span class="pill pill-present">PRESENT</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:40px">No records for {{ date_filter }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Attendance Records — SmartAttend{% endblock %}
+{% block page_title %}Attendance Records{% endblock %}
+{% block page_sub %}View and filter attendance by date{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:20px">
+  <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+    <div>
+      <label style="display:block;font-size:0.72rem;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px">Filter by Date</label>
+      <input type="date" id="date-input" value="{{ date_filter }}" style="width:200px"/>
+    </div>
+    <div style="margin-top:22px">
+      <button class="btn btn-primary" onclick="filterDate()"><i class="fas fa-search"></i> Load</button>
+    </div>
+    <div style="margin-top:22px;margin-left:auto;display:flex;gap:10px">
+      <button class="btn btn-secondary" onclick="exportCSV()"><i class="fas fa-download"></i> Export CSV</button>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">Records for {{ date_filter }} ({{ records|length }} entries)</span>
+    <div style="display:flex;gap:16px;font-size:0.78rem">
+      <span style="color:var(--accent)"><i class="fas fa-circle" style="font-size:8px;margin-right:4px"></i>Present: {{ records|selectattr('status','equalto','present')|list|length }}</span>
+      <span style="color:var(--warn)"><i class="fas fa-circle" style="font-size:8px;margin-right:4px"></i>Late: {{ records|selectattr('status','equalto','late')|list|length }}</span>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table id="att-table">
+      <thead>
+        <tr><th>Name</th><th>Username</th><th>Reg Number</th><th>Time In</th><th>Status</th><th>Confidence</th></tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        <tr>
+          <td style="font-weight:600">{{ r.full_name }}</td>
+          <td style="font-family:var(--mono);font-size:0.82rem">{{ r.username }}</td>
+          <td style="font-family:var(--mono);font-size:0.8rem;color:var(--muted)">{{ r.reg_number }}</td>
+          <td style="font-family:var(--mono);font-size:0.82rem">{{ r.time_in }}</td>
+          <td><span class="pill pill-{{ r.status }}">{{ r.status.upper() }}</span></td>
+          <td>
+            {% if r.confidence %}
+            <div style="display:flex;align-items:center;gap:8px">
+              <div style="width:60px;height:4px;background:var(--surface2);border-radius:2px">
+                <div style="width:{{ r.confidence }}%;height:100%;background:var(--accent);border-radius:2px"></div>
+              </div>
+              <span style="font-family:var(--mono);font-size:0.75rem;color:var(--muted)">{{ r.confidence }}%</span>
+            </div>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:40px">No records found for {{ date_filter }}.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterDate() {
+  const d = document.getElementById('date-input').value;
+  if (d) window.location.href = `/admin/attendance?date=${d}`;
+}
+function exportCSV() {
+  const rows = [['Name','Username','Reg Number','Time In','Status','Confidence']];
+  document.querySelectorAll('#att-table tbody tr').forEach(tr => {
+    const cells = tr.querySelectorAll('td');
+    if (cells.length < 5) return;
+    rows.push([
+      cells[0].innerText, cells[1].innerText, cells[2].innerText,
+      cells[3].innerText, cells[4].innerText, cells[5].innerText.trim()
+    ]);
+  });
+  const csv = rows.map(r => r.map(c => `"${c}"`).join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url;
+  a.download = `attendance_{{ date_filter }}.csv`; a.click();
+}
+</script>
+{% endblock %}

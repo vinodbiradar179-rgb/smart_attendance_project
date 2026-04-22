@@ -1,0 +1,14 @@
+Flask==3.0.3
+Flask-MySQLdb==2.0.0
+mysqlclient==2.2.4
+cryptography==42.0.8
+bcrypt==4.1.3
+numpy==1.26.4
+opencv-python==4.10.0.84
+# For production face recognition (optional, download models separately):
+# tensorflow==2.16.1
+# keras==3.3.3
+# For dlib-based liveness (optional):
+# dlib==19.24.4
+Pillow==10.4.0
+python-dotenv==1.0.1

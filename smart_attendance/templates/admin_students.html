@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Students — SmartAttend{% endblock %}
+{% block page_title %}Students{% endblock %}
+{% block page_sub %}Manage registered students{% endblock %}
+
+{% block content %}
+<div style="display:flex;justify-content:flex-end;margin-bottom:20px">
+  <button class="btn btn-primary" onclick="document.getElementById('add-modal').classList.add('open')">
+    <i class="fas fa-user-plus"></i> Add Student
+  </button>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">All Students ({{ students|length }})</span>
+    <input type="text" id="search" placeholder="Search..." style="width:220px;padding:7px 12px;font-size:0.82rem" oninput="filterTable(this.value)"/>
+  </div>
+  <div class="table-wrap">
+    <table id="students-table">
+      <thead>
+        <tr><th>Photo</th><th>Name</th><th>Username</th><th>Reg Number</th><th>Face</th><th>Attendance</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        {% for s in students %}
+        <tr data-name="{{ s.full_name.lower() }}" data-username="{{ s.username.lower() }}" data-reg="{{ s.reg_number.lower() }}">
+          <td>
+            <div style="width:40px;height:40px;border-radius:50%;overflow:hidden;border:2px solid var(--border);background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <img src="/static/uploads/photo_{{ s.id }}.jpg"
+                   style="width:100%;height:100%;object-fit:cover;"
+                   onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"/>
+              <div style="display:none;width:100%;height:100%;align-items:center;justify-content:center;font-family:var(--mono);font-size:1rem;color:#000;font-weight:700;">
+                {{ s.full_name[0].upper() }}
+              </div>
+            </div>
+          </td>
+          <td style="font-weight:600">{{ s.full_name }}</td>
+          <td style="font-family:var(--mono);font-size:0.82rem">{{ s.username }}</td>
+          <td style="font-family:var(--mono);font-size:0.8rem;color:var(--muted)">{{ s.reg_number }}</td>
+          <td>
+            {% if s.face_registered %}
+            <span class="pill pill-present"><i class="fas fa-check"></i> Registered</span>
+            {% else %}
+            <span class="pill pill-absent"><i class="fas fa-times"></i> Not set</span>
+            {% endif %}
+          </td>
+          <td><span style="font-family:var(--mono);font-size:0.85rem">{{ s.total_attendance }}</span> <span style="color:var(--muted);font-size:0.75rem">sessions</span></td>
+          <td>
+            <button class="btn btn-sm btn-danger" onclick="deleteStudent({{ s.id }}, '{{ s.full_name }}')">
+              <i class="fas fa-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:32px">No students registered yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add Student Modal -->
+<div class="modal-overlay" id="add-modal">
+  <div class="modal">
+    <div class="modal-title"><i class="fas fa-user-plus" style="color:var(--accent);margin-right:8px"></i>Add New Student</div>
+    <div id="modal-error" class="alert alert-error" style="display:none"></div>
+    <div class="form-group">
+      <label>Full Name</label>
+      <input type="text" id="f-name" placeholder="e.g. Rohan Kumar"/>
+    </div>
+    <div class="grid-2">
+      <div class="form-group">
+        <label>Username</label>
+        <input type="text" id="f-username" placeholder="e.g. rohan"/>
+      </div>
+      <div class="form-group">
+        <label>Reg Number</label>
+        <input type="text" id="f-reg" placeholder="e.g. 2023BCSE07..."/>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="f-password" placeholder="Minimum 8 characters"/>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="document.getElementById('add-modal').classList.remove('open')">Cancel</button>
+      <button class="btn btn-primary" onclick="addStudent()"><i class="fas fa-plus"></i> Add Student</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterTable(q) {
+  q = q.toLowerCase();
+  document.querySelectorAll('#students-table tbody tr').forEach(row => {
+    const text = (row.dataset.name + row.dataset.username + row.dataset.reg);
+    row.style.display = text.includes(q) ? '' : 'none';
+  });
+}
+
+async function addStudent() {
+  const data = {
+    full_name: document.getElementById('f-name').value.trim(),
+    username: document.getElementById('f-username').value.trim(),
+    reg_number: document.getElementById('f-reg').value.trim(),
+    password: document.getElementById('f-password').value,
+  };
+  if (!data.full_name || !data.username || !data.reg_number || !data.password) {
+    showModalError('All fields are required.'); return;
+  }
+  const res = await fetch('/admin/students/add', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(data)
+  });
+  const json = await res.json();
+  if (json.success) { toast('Student added successfully!'); location.reload(); }
+  else showModalError(json.error);
+}
+
+function showModalError(msg) {
+  const el = document.getElementById('modal-error');
+  el.style.display = 'flex'; el.innerHTML = `<i class="fas fa-exclamation-circle"></i> ${msg}`;
+}
+
+async function deleteStudent(id, name) {
+  if (!confirm(`Delete student "${name}"? This will also remove all their attendance records.`)) return;
+  const res = await fetch(`/admin/students/delete/${id}`, { method: 'DELETE' });
+  const json = await res.json();
+  if (json.success) { toast('Student deleted.', 'success'); location.reload(); }
+  else toast('Delete failed.', 'error');
+}
+</script>
+{% endblock %}

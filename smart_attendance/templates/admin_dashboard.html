@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard — SmartAttend{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_sub %}Real-time attendance overview{% endblock %}
+
+{% block extra_styles %}
+<style>
+.chart-wrap { height: 180px; display: flex; align-items: flex-end; gap: 6px; padding-top: 16px; }
+.bar-group { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.bar { width: 100%; border-radius: 4px 4px 0 0; background: linear-gradient(180deg, var(--accent), rgba(0,229,160,0.4)); transition: height 0.5s ease; min-height: 2px; }
+.bar-label { font-size: 0.6rem; color: var(--muted); font-family: var(--mono); }
+.bar-val { font-size: 0.65rem; color: var(--accent); font-family: var(--mono); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Total Students</div>
+    <div class="stat-value">{{ total_students }}</div>
+    <div class="stat-sub">Registered in system</div>
+    <i class="fas fa-users stat-icon"></i>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Present Today</div>
+    <div class="stat-value">{{ present_today }}</div>
+    <div class="stat-sub">{{ attendance_rate }}% attendance rate</div>
+    <i class="fas fa-calendar-check stat-icon"></i>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Attendance Rate</div>
+    <div class="stat-value">{{ attendance_rate }}%</div>
+    <div class="stat-sub">Today's rate</div>
+    <i class="fas fa-percent stat-icon"></i>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Absent Today</div>
+    <div class="stat-value" style="color:var(--danger)">{{ total_students - present_today }}</div>
+    <div class="stat-sub">Not yet marked</div>
+    <i class="fas fa-user-xmark stat-icon"></i>
+  </div>
+</div>
+
+<div class="grid-2" style="margin-bottom:24px">
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">7-Day Attendance</span>
+    </div>
+    <div class="chart-wrap" id="chart"></div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Quick Actions</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
+      <a href="/admin/recognize" class="btn btn-primary"><i class="fas fa-camera"></i> Start Live Recognition</a>
+      <a href="/admin/students" class="btn btn-secondary"><i class="fas fa-user-plus"></i> Manage Students</a>
+      <a href="/admin/attendance" class="btn btn-secondary"><i class="fas fa-table"></i> View All Records</a>
+    </div>
+
+    <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border)">
+      <div style="font-size:0.72rem;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px">Security Status</div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem">
+          <span><i class="fas fa-shield-halved" style="color:var(--accent);margin-right:6px"></i>AES-256 Encryption</span>
+          <span style="color:var(--accent);font-family:var(--mono);font-size:0.72rem">ACTIVE</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem">
+          <span><i class="fas fa-eye" style="color:var(--accent);margin-right:6px"></i>Liveness Detection</span>
+          <span style="color:var(--accent);font-family:var(--mono);font-size:0.72rem">ACTIVE</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem">
+          <span><i class="fas fa-lock" style="color:var(--accent);margin-right:6px"></i>RBAC Enabled</span>
+          <span style="color:var(--accent);font-family:var(--mono);font-size:0.72rem">ACTIVE</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border)">
+      <div style="font-size:0.72rem;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px">Today's Activity</div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem">
+          <span><i class="fas fa-times-circle" style="color:var(--danger);margin-right:6px"></i>Failed Logins</span>
+          <span style="background:rgba(255,68,102,0.15);color:var(--danger);border:1px solid rgba(255,68,102,0.3);padding:2px 10px;border-radius:20px;font-family:var(--mono);font-size:0.72rem;font-weight:700">{{ failed_logins_today }}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem">
+          <span><i class="fas fa-lock" style="color:var(--warn);margin-right:6px"></i>Password Changes</span>
+          <span style="background:rgba(255,184,48,0.15);color:var(--warn);border:1px solid rgba(255,184,48,0.3);padding:2px 10px;border-radius:20px;font-family:var(--mono);font-size:0.72rem;font-weight:700">{{ password_changes_today }}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem">
+          <span><i class="fas fa-shield-halved" style="color:var(--accent2);margin-right:6px"></i>MFA Attempts</span>
+          <span style="background:rgba(0,149,255,0.15);color:var(--accent2);border:1px solid rgba(0,149,255,0.3);padding:2px 10px;border-radius:20px;font-family:var(--mono);font-size:0.72rem;font-weight:700">{{ mfa_attempts_today }}</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">Recent Attendance — Today</span>
+    <a href="/admin/attendance" class="btn btn-sm btn-secondary">View All</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Student</th><th>Reg Number</th><th>Time In</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for r in recent_attendance %}
+        <tr>
+          <td style="font-weight:600">{{ r.username }}</td>
+          <td style="font-family:var(--mono);font-size:0.8rem;color:var(--muted)">{{ r.reg_number }}</td>
+          <td style="font-family:var(--mono);font-size:0.8rem">{{ r.time_in }}</td>
+          <td><span class="pill pill-{{ r.status }}">{{ r.status.upper() }}</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:32px">No attendance records for today yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const weeklyData = {{ weekly_data | safe }};
+const chart = document.getElementById('chart');
+if (weeklyData.length > 0) {
+  const max = Math.max(...weeklyData.map(d => d.count), 1);
+  weeklyData.forEach(d => {
+    const pct = Math.round((d.count / max) * 140);
+    const label = d.date.slice(5);
+    chart.innerHTML += `
+      <div class="bar-group">
+        <div class="bar-val">${d.count}</div>
+        <div class="bar" style="height:${pct}px"></div>
+        <div class="bar-label">${label}</div>
+      </div>`;
+  });
+} else {
+  chart.innerHTML = '<div style="width:100%;text-align:center;color:var(--muted);font-size:0.8rem;align-self:center">No data available yet</div>';
+}
+</script>
+{% endblock %}

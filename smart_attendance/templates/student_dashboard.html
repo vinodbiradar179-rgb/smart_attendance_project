@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}My Dashboard — SmartAttend{% endblock %}
+{% block page_title %}My Attendance{% endblock %}
+{% block page_sub %}Your personal attendance record{% endblock %}
+{% block content %}
+{% if not face_registered %}
+<div class="alert alert-warn">
+  <i class="fas fa-exclamation-triangle"></i>
+  <span>Your face is not registered yet. <a href="/register-face" style="color:var(--warn);font-weight:700">Register now</a> to mark attendance.</span>
+</div>
+{% endif %}
+
+<!-- Profile Card -->
+<div class="card" style="margin-bottom:24px">
+  <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
+    <!-- Profile Photo -->
+    <div style="width:80px;height:80px;border-radius:50%;overflow:hidden;border:3px solid var(--accent);flex-shrink:0;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;">
+      <img src="/static/uploads/photo_{{ session.user_id }}.jpg"
+           style="width:100%;height:100%;object-fit:cover;"
+           onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"/>
+      <div style="display:none;width:100%;height:100%;align-items:center;justify-content:center;font-family:var(--mono);font-size:2rem;color:#000;font-weight:700;">
+        {{ (session.full_name or session.username or 'U')[0].upper() }}
+      </div>
+    </div>
+    <div style="flex:1">
+      <div style="font-size:1.2rem;font-weight:700;color:var(--text)">{{ session.full_name or session.username }}</div>
+      <div style="font-family:var(--mono);font-size:0.78rem;color:var(--muted);margin-top:4px">{{ reg_number }}</div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap">
+        <span class="badge badge-student">STUDENT</span>
+        {% if face_registered %}
+        <span style="font-size:0.75rem;color:var(--accent)"><i class="fas fa-check-circle"></i> Face Registered</span>
+        {% else %}
+        <span style="font-size:0.75rem;color:var(--danger)"><i class="fas fa-times-circle"></i> Face Not Registered</span>
+        {% endif %}
+      </div>
+    </div>
+    <div style="text-align:center;padding:16px 24px;background:var(--surface2);border-radius:12px;border:1px solid var(--border)">
+      <div style="font-family:var(--mono);font-size:2rem;font-weight:700;color:{% if rate >= 75 %}var(--accent){% elif rate >= 50 %}var(--warn){% else %}var(--danger){% endif %}">{{ rate }}%</div>
+      <div style="font-size:0.72rem;color:var(--muted);font-family:var(--mono);text-transform:uppercase;margin-top:4px">Attendance Rate</div>
+      <div style="margin-top:8px;height:6px;background:var(--border);border-radius:3px;width:120px">
+        <div style="height:100%;width:{{ rate }}%;background:{% if rate >= 75 %}var(--accent){% elif rate >= 50 %}var(--warn){% else %}var(--danger){% endif %};border-radius:3px;transition:width 0.5s"></div>
+      </div>
+      <div style="font-size:0.7rem;color:var(--muted);margin-top:6px">{% if rate >= 75 %}Good standing{% elif rate >= 50 %}Needs improvement{% else %}Critical{% endif %}</div>
+    </div>
+  </div>
+</div>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Total Sessions</div>
+    <div class="stat-value">{{ total }}</div>
+    <div class="stat-sub">Recorded in system</div>
+    <i class="fas fa-calendar stat-icon"></i>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Present</div>
+    <div class="stat-value">{{ present }}</div>
+    <div class="stat-sub">Days attended</div>
+    <i class="fas fa-check stat-icon"></i>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Absent</div>
+    <div class="stat-value" style="color:var(--danger)">{{ total - present }}</div>
+    <div class="stat-sub">Days missed</div>
+    <i class="fas fa-times stat-icon"></i>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">This Month</div>
+    <div class="stat-value">{{ this_month }}</div>
+    <div class="stat-sub">Sessions this month</div>
+    <i class="fas fa-calendar-days stat-icon"></i>
+  </div>
+</div>
+
+<div style="display:flex;gap:14px;margin-bottom:24px;flex-wrap:wrap">
+  <a href="/mark-attendance" class="btn btn-primary"><i class="fas fa-camera"></i> Mark Today's Attendance</a>
+  <a href="/register-face" class="btn btn-secondary"><i class="fas fa-id-badge"></i> {% if face_registered %}Re-register Face{% else %}Register Face{% endif %}</a>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">Attendance History (Last 30)</span>
+    <span style="font-size:0.78rem;color:var(--muted)">{{ present }} present / {{ total - present }} absent</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Date</th><th>Time In</th><th>Status</th><th>Confidence</th></tr></thead>
+      <tbody>
+        {% for r in records %}
+        <tr>
+          <td style="font-family:var(--mono);font-size:0.82rem">{{ r.date }}</td>
+          <td style="font-family:var(--mono);font-size:0.82rem">{{ r.time_in }}</td>
+          <td><span class="pill pill-{{ r.status }}">{{ r.status.upper() }}</span></td>
+          <td>
+            {% if r.confidence %}
+            <div style="display:flex;align-items:center;gap:8px">
+              <div style="width:60px;height:4px;background:var(--surface2);border-radius:2px">
+                <div style="width:{{ r.confidence }}%;height:100%;background:var(--accent);border-radius:2px"></div>
+              </div>
+              <span style="font-family:var(--mono);font-size:0.8rem;color:var(--muted)">{{ r.confidence }}%</span>
+            </div>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:40px">No attendance records yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

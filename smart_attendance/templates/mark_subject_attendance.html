@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Subject Attendance — SmartAttend{% endblock %}
+{% block page_title %}Subject Attendance{% endblock %}
+{% block page_sub %}Mark attendance for each class period today{% endblock %}
+{% block extra_styles %}
+<style>
+.period-card { background:var(--surface2); border:1px solid var(--border); border-radius:12px; padding:20px; margin-bottom:14px; display:flex; align-items:center; gap:20px; position:relative; overflow:hidden; transition:border-color 0.2s; }
+.period-card::before { content:''; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--accent2); }
+.period-card.marked::before { background:var(--accent); }
+.period-badge { width:44px; height:44px; border-radius:10px; background:rgba(0,149,255,0.12); color:var(--accent2); display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-weight:700; font-size:1rem; flex-shrink:0; }
+.period-card.marked .period-badge { background:rgba(0,229,160,0.12); color:var(--accent); }
+.cam-modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:300; align-items:center; justify-content:center; }
+.cam-modal.open { display:flex; }
+.cam-box { position:relative; background:#000; border-radius:12px; overflow:hidden; border:2px solid var(--accent); width:380px; aspect-ratio:4/3; }
+#modal-video { width:100%; height:100%; object-fit:cover; }
+.corner { position:absolute; width:20px; height:20px; border-color:var(--accent); border-style:solid; }
+.corner-tl { top:10px; left:10px; border-width:2px 0 0 2px; }
+.corner-tr { top:10px; right:10px; border-width:2px 2px 0 0; }
+.corner-bl { bottom:10px; left:10px; border-width:0 0 2px 2px; }
+.corner-br { bottom:10px; right:10px; border-width:0 2px 2px 0; }
+</style>
+{% endblock %}
+{% block content %}
+
+<div class="alert alert-warn" style="margin-bottom:20px">
+  <i class="fas fa-info-circle"></i>
+  <span>Mark your attendance for each subject separately. Face verification required for each period.</span>
+</div>
+
+<div style="display:flex;align-items:center;gap:10px;margin-bottom:20px">
+  <span style="font-family:var(--mono);font-size:0.85rem;color:var(--muted)">TODAY —</span>
+  <span style="font-weight:700;color:var(--text)">{{ today }}, {{ today_date }}</span>
+  <span style="margin-left:auto;font-size:0.78rem;color:var(--muted)">
+    {{ periods|selectattr('marked','equalto',1)|list|length }} / {{ periods|length }} marked
+  </span>
+</div>
+
+{% if periods %}
+{% for p in periods %}
+<div class="period-card {% if p.marked %}marked{% endif %}" id="card-{{ p.id }}">
+  <div class="period-badge">P{{ p.period }}</div>
+  <div style="flex:1">
+    <div style="font-weight:700;font-size:0.95rem">{{ p.subject }}</div>
+    <div style="font-family:var(--mono);font-size:0.75rem;color:var(--muted);margin-top:2px">{{ p.time_start }} — {{ p.time_end }}</div>
+    <div style="display:flex;gap:14px;margin-top:5px;flex-wrap:wrap">
+      <span style="font-size:0.78rem;color:var(--muted)"><i class="fas fa-chalkboard-teacher"></i> {{ p.teacher }}</span>
+      <span style="font-size:0.78rem;color:var(--muted)"><i class="fas fa-door-open"></i> {{ p.room }}</span>
+    </div>
+  </div>
+  {% if p.marked %}
+  <span class="pill pill-present"><i class="fas fa-check" style="margin-right:4px"></i> Marked</span>
+  {% else %}
+  <button class="btn btn-primary btn-sm" onclick="openCamera({{ p.id }}, '{{ p.subject }}')">
+    <i class="fas fa-camera"></i> Mark
+  </button>
+  {% endif %}
+</div>
+{% endfor %}
+{% else %}
+<div style="text-align:center;padding:60px;color:var(--muted)">
+  <i class="fas fa-calendar-xmark" style="font-size:3rem;margin-bottom:16px;display:block"></i>
+  No classes scheduled for today ({{ today }})
+</div>
+{% endif %}
+
+<!-- Camera Modal -->
+<div class="cam-modal" id="cam-modal">
+  <div style="text-align:center">
+    <div style="font-family:var(--mono);font-size:0.85rem;color:var(--muted);margin-bottom:12px">VERIFYING FOR: <span id="modal-subject" style="color:var(--accent)"></span></div>
+    <div class="cam-box">
+      <video id="modal-video" autoplay playsinline muted></video>
+      <canvas id="modal-canvas" style="display:none"></canvas>
+      <div class="corner corner-tl"></div>
+      <div class="corner corner-tr"></div>
+      <div class="corner corner-bl"></div>
+      <div class="corner corner-br"></div>
+    </div>
+    <div id="cam-status" style="margin-top:12px;font-size:0.82rem;color:var(--muted);min-height:20px"></div>
+    <div style="display:flex;gap:10px;justify-content:center;margin-top:14px">
+      <button class="btn btn-secondary" onclick="closeCamera()"><i class="fas fa-times"></i> Cancel</button>
+      <button class="btn btn-primary" id="btn-verify" onclick="captureAndVerify()"><i class="fas fa-camera"></i> Verify Face</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let stream = null;
+let currentPeriodId = null;
+
+async function openCamera(periodId, subject) {
+  currentPeriodId = periodId;
+  document.getElementById('modal-subject').textContent = subject;
+  document.getElementById('cam-status').textContent = '';
+  document.getElementById('cam-modal').classList.add('open');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:'user'}});
+    document.getElementById('modal-video').srcObject = stream;
+  } catch(e) {
+    document.getElementById('cam-status').textContent = 'Camera error: ' + e.message;
+  }
+}
+
+function closeCamera() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  document.getElementById('cam-modal').classList.remove('open');
+  currentPeriodId = null;
+}
+
+async function captureAndVerify() {
+  const v = document.getElementById('modal-video');
+  const c = document.getElementById('modal-canvas');
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  const imgData = c.toDataURL('image/jpeg', 0.85);
+  document.getElementById('btn-verify').innerHTML = '<i class="fas fa-spinner fa-spin"></i> Verifying...';
+  document.getElementById('btn-verify').disabled = true;
+  const res = await fetch('/api/mark-subject-attendance', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({timetable_id: currentPeriodId, image: imgData})
+  });
+  const data = await res.json();
+  if (data.success) {
+    toast(data.message + ' (' + data.confidence + ')');
+    closeCamera();
+    const card = document.getElementById('card-' + currentPeriodId);
+    if (card) {
+      card.classList.add('marked');
+      const btn = card.querySelector('button');
+      if (btn) btn.outerHTML = '<span class="pill pill-present"><i class="fas fa-check" style="margin-right:4px"></i> Marked</span>';
+    }
+  } else {
+    document.getElementById('cam-status').innerHTML = `<span style="color:var(--danger)">${data.error}</span>`;
+    document.getElementById('btn-verify').innerHTML = '<i class="fas fa-camera"></i> Verify Face';
+    document.getElementById('btn-verify').disabled = false;
+  }
+}
+</script>
+{% endblock %}

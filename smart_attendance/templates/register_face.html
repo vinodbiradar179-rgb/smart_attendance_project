@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Register Face — SmartAttend{% endblock %}
+{% block page_title %}Face Registration{% endblock %}
+{% block page_sub %}Capture your face for biometric authentication{% endblock %}
+{% block extra_styles %}
+<style>
+.cam-box { position:relative; background:#000; border-radius:12px; overflow:hidden; border:1px solid var(--border); aspect-ratio:4/3; max-width:500px; }
+#video { width:100%; height:100%; object-fit:cover; display:block; }
+.corner { position:absolute; width:24px; height:24px; border-color:var(--accent); border-style:solid; }
+.corner-tl { top:12px; left:12px; border-width:2px 0 0 2px; }
+.corner-tr { top:12px; right:12px; border-width:2px 2px 0 0; }
+.corner-bl { bottom:12px; left:12px; border-width:0 0 2px 2px; }
+.corner-br { bottom:12px; right:12px; border-width:0 2px 2px 0; }
+.captures-grid { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.thumb { width:72px; height:72px; border-radius:8px; object-fit:cover; border:2px solid var(--accent); }
+.thumb.profile-thumb { border-color:var(--accent2); border-width:3px; }
+.progress-bar { height:6px; background:var(--surface2); border-radius:3px; overflow:hidden; margin-top:12px; }
+.progress-fill { height:100%; background:linear-gradient(90deg, var(--accent), var(--accent2)); border-radius:3px; transition:width 0.3s; }
+</style>
+{% endblock %}
+{% block content %}
+
+{% if face_registered %}
+<div style="margin-bottom:20px;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+  <div style="display:flex;align-items:center;gap:12px">
+    <div style="width:40px;height:40px;background:rgba(0,229,160,0.15);border-radius:50%;display:flex;align-items:center;justify-content:center">
+      <i class="fas fa-circle-check" style="color:var(--accent)"></i>
+    </div>
+    <div>
+      <div style="font-weight:600;font-size:0.9rem">Face Already Registered</div>
+      <div style="font-size:0.78rem;color:var(--muted)">You can re-register to update your face data</div>
+    </div>
+  </div>
+  <button class="btn btn-secondary btn-sm" onclick="toggleReregister()">
+    <i class="fas fa-rotate"></i> Re-register Face
+  </button>
+</div>
+<div id="reregister-section" style="display:none">
+{% else %}
+<div id="reregister-section">
+{% endif %}
+
+<div class="grid-2" style="align-items:start">
+  <div>
+    <div class="cam-box">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="canvas" style="display:none"></canvas>
+      <div class="corner corner-tl"></div>
+      <div class="corner corner-tr"></div>
+      <div class="corner corner-bl"></div>
+      <div class="corner corner-br"></div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+      <button class="btn btn-primary" id="btn-start" onclick="startCamera()"><i class="fas fa-camera"></i> Start Camera</button>
+      <button class="btn btn-secondary" id="btn-capture" onclick="captureImage()" style="display:none"><i class="fas fa-circle-dot"></i> Capture (<span id="count">0</span>/10)</button>
+      <button class="btn btn-primary" id="btn-register" onclick="registerFace()" style="display:none"><i class="fas fa-id-badge"></i> {% if face_registered %}Re-register Face{% else %}Register Face{% endif %}</button>
+      <button class="btn btn-secondary" id="btn-reset" onclick="resetCaptures()" style="display:none"><i class="fas fa-trash"></i> Reset</button>
+    </div>
+    <div id="progress-wrap" style="display:none;margin-top:12px">
+      <div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px">Captures: <span id="prog-text">0 / 10</span> — <span style="color:var(--accent2)">First capture will be your profile photo</span></div>
+      <div class="progress-bar"><div class="progress-fill" id="prog-fill" style="width:0%"></div></div>
+    </div>
+    <div class="captures-grid" id="captures-grid"></div>
+    <div id="status-msg" style="margin-top:12px"></div>
+  </div>
+  <div class="card">
+    <div class="card-title" style="margin-bottom:16px">Registration Guide</div>
+    <div style="display:flex;flex-direction:column;gap:14px;font-size:0.875rem">
+      <div style="display:flex;gap:12px">
+        <i class="fas fa-lightbulb" style="color:var(--warn);margin-top:2px;flex-shrink:0"></i>
+        <div><b>Good Lighting</b><br/><span style="color:var(--muted)">Sit in a well-lit area facing the light source</span></div>
+      </div>
+      <div style="display:flex;gap:12px">
+        <i class="fas fa-face-smile" style="color:var(--accent);margin-top:2px;flex-shrink:0"></i>
+        <div><b>Multiple Angles</b><br/><span style="color:var(--muted)">Slightly turn your head between captures</span></div>
+      </div>
+      <div style="display:flex;gap:12px">
+        <i class="fas fa-glasses" style="color:var(--accent2);margin-top:2px;flex-shrink:0"></i>
+        <div><b>No Obstructions</b><br/><span style="color:var(--muted)">Remove sunglasses; keep face clearly visible</span></div>
+      </div>
+      <div style="display:flex;gap:12px">
+        <i class="fas fa-circle-check" style="color:var(--accent);margin-top:2px;flex-shrink:0"></i>
+        <div><b>Capture 10 Images</b><br/><span style="color:var(--muted)">More captures = better recognition accuracy</span></div>
+      </div>
+      <div style="display:flex;gap:12px">
+        <i class="fas fa-image" style="color:var(--accent2);margin-top:2px;flex-shrink:0"></i>
+        <div><b>Profile Photo</b><br/><span style="color:var(--muted)">Your first capture will be saved as your profile photo</span></div>
+      </div>
+    </div>
+    {% if face_registered %}
+    <div style="margin-top:16px;padding:14px;background:rgba(255,184,48,0.07);border-radius:8px;border:1px solid rgba(255,184,48,0.2)">
+      <div style="font-size:0.72rem;color:var(--warn);font-family:var(--mono);text-transform:uppercase;margin-bottom:6px">Re-registration Note</div>
+      <p style="font-size:0.8rem;color:var(--muted)">Re-registering will <strong style="color:var(--warn)">replace</strong> your existing face data and profile photo.</p>
+    </div>
+    {% endif %}
+    <div style="margin-top:16px;padding:14px;background:var(--surface2);border-radius:8px;border:1px solid var(--border)">
+      <div style="font-size:0.72rem;color:var(--muted);font-family:var(--mono);text-transform:uppercase;margin-bottom:6px">Security Note</div>
+      <p style="font-size:0.8rem;color:var(--muted)">Your facial embeddings are stored securely. Only your profile photo is saved for display purposes.</p>
+    </div>
+  </div>
+</div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let stream = null;
+let captures = [];
+
+function toggleReregister() {
+  const section = document.getElementById('reregister-section');
+  section.style.display = section.style.display === 'none' ? 'block' : 'none';
+}
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:'user'}});
+    document.getElementById('video').srcObject = stream;
+    document.getElementById('btn-start').style.display = 'none';
+    document.getElementById('btn-capture').style.display = '';
+    document.getElementById('btn-reset').style.display = '';
+    document.getElementById('progress-wrap').style.display = '';
+  } catch(e) { toast('Camera error: ' + e.message, 'error'); }
+}
+
+function captureImage() {
+  const v = document.getElementById('video');
+  const c = document.getElementById('canvas');
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v,0,0);
+  const data = c.toDataURL('image/jpeg', 0.85);
+  captures.push(data);
+  const img = document.createElement('img');
+  img.src = data;
+  img.className = captures.length === 1 ? 'thumb profile-thumb' : 'thumb';
+  if (captures.length === 1) {
+    const label = document.createElement('div');
+    label.style = 'font-size:0.65rem;color:var(--accent2);text-align:center;margin-top:2px;font-family:var(--mono)';
+    label.textContent = 'PROFILE';
+    const wrap = document.createElement('div');
+    wrap.style = 'text-align:center';
+    wrap.appendChild(img);
+    wrap.appendChild(label);
+    document.getElementById('captures-grid').appendChild(wrap);
+  } else {
+    document.getElementById('captures-grid').appendChild(img);
+  }
+  const n = captures.length;
+  document.getElementById('count').textContent = n;
+  document.getElementById('prog-text').textContent = `${n} / 10`;
+  document.getElementById('prog-fill').style.width = `${Math.min(n/10*100,100)}%`;
+  if (n >= 5) document.getElementById('btn-register').style.display = '';
+  if (n >= 10) document.getElementById('btn-capture').disabled = true;
+}
+
+function resetCaptures() {
+  captures = [];
+  document.getElementById('captures-grid').innerHTML = '';
+  document.getElementById('count').textContent = '0';
+  document.getElementById('prog-text').textContent = '0 / 10';
+  document.getElementById('prog-fill').style.width = '0%';
+  document.getElementById('btn-register').style.display = 'none';
+  document.getElementById('btn-capture').disabled = false;
+  document.getElementById('status-msg').innerHTML = '';
+}
+
+async function registerFace() {
+  if (captures.length < 5) { toast('Capture at least 5 images', 'error'); return; }
+  document.getElementById('btn-register').innerHTML = '<i class="fas fa-spinner fa-spin"></i> Registering...';
+  document.getElementById('btn-register').disabled = true;
+  const res = await fetch('/api/register-face', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({images: captures, profile_photo: captures[0]})
+  });
+  const data = await res.json();
+  if (data.success) {
+    document.getElementById('status-msg').innerHTML = `<div class="alert alert-success"><i class="fas fa-check-circle"></i> ${data.message} Redirecting...</div>`;
+    toast('Face registered successfully!');
+    setTimeout(() => window.location.href = '/student', 2000);
+  } else {
+    document.getElementById('status-msg').innerHTML = `<div class="alert alert-error"><i class="fas fa-exclamation-circle"></i> ${data.error}</div>`;
+    document.getElementById('btn-register').innerHTML = '<i class="fas fa-id-badge"></i> Register Face';
+    document.getElementById('btn-register').disabled = false;
+  }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Audit Log — SmartAttend{% endblock %}
+{% block page_title %}Audit Log{% endblock %}
+{% block page_sub %}Track all login attempts and security events{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">Security Events</span>
+    <span style="font-size:0.78rem;color:var(--muted)">Last 200 events</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>User</th>
+          <th>Action</th>
+          <th>Details</th>
+          <th>IP Address</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td style="font-family:var(--mono);font-size:0.78rem;color:var(--muted)">
+            {{ log.created_at.strftime('%Y-%m-%d %H:%M:%S') if log.created_at else '' }}
+          </td>
+          <td style="font-weight:600">{{ log.username or '—' }}</td>
+          <td>
+            {% if log.action == 'LOGIN_SUCCESS' %}
+            <span class="pill pill-present">{{ log.action }}</span>
+            {% elif log.action == 'LOGIN_FAILED' %}
+            <span class="pill pill-absent">{{ log.action }}</span>
+            {% elif log.action == 'MFA_LOGIN_ATTEMPT' %}
+            <span class="pill pill-late">{{ log.action }}</span>
+            {% else %}
+            <span class="pill" style="background:rgba(0,149,255,0.12);color:var(--accent2)">{{ log.action }}</span>
+            {% endif %}
+          </td>
+          <td style="color:var(--muted);font-size:0.82rem">{{ log.details or '—' }}</td>
+          <td style="font-family:var(--mono);font-size:0.78rem;color:var(--muted)">{{ log.ip_address or '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px">No events logged yet</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

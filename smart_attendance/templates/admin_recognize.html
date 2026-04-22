@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Live Recognition — SmartAttend{% endblock %}
+{% block page_title %}Live Face Recognition{% endblock %}
+{% block page_sub %}Auto-mark attendance via webcam{% endblock %}
+
+{% block extra_styles %}
+<style>
+.cam-container { position: relative; background: #000; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); aspect-ratio: 4/3; max-width: 560px; }
+#video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cam-overlay { position: absolute; inset: 0; pointer-events: none; }
+.scan-line { position: absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: scan 2s linear infinite; }
+@keyframes scan { 0% { top: 0; } 100% { top: 100%; } }
+.corner { position: absolute; width: 24px; height: 24px; border-color: var(--accent); border-style: solid; }
+.corner-tl { top: 16px; left: 16px; border-width: 2px 0 0 2px; }
+.corner-tr { top: 16px; right: 16px; border-width: 2px 2px 0 0; }
+.corner-bl { bottom: 16px; left: 16px; border-width: 0 0 2px 2px; }
+.corner-br { bottom: 16px; right: 16px; border-width: 0 2px 2px 0; }
+.result-card {
+  padding: 20px 24px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  margin-top: 16px;
+  display: none;
+  animation: fadeIn 0.3s ease;
+}
+.result-card.show { display: block; }
+@keyframes fadeIn { from {opacity:0;transform:translateY(8px);} to {opacity:1;transform:translateY(0);} }
+.result-success { border-color: rgba(0,229,160,0.4); background: rgba(0,229,160,0.05); }
+.result-error { border-color: rgba(255,68,102,0.4); background: rgba(255,68,102,0.05); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="grid-2" style="align-items:start">
+  <div>
+    <div class="cam-container">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="canvas" style="display:none"></canvas>
+      <div class="cam-overlay">
+        <div class="scan-line" id="scan-line" style="display:none"></div>
+        <div class="corner corner-tl"></div>
+        <div class="corner corner-tr"></div>
+        <div class="corner corner-bl"></div>
+        <div class="corner corner-br"></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:14px">
+      <button class="btn btn-primary" id="btn-start" onclick="startCamera()"><i class="fas fa-camera"></i> Start Camera</button>
+      <button class="btn btn-secondary" id="btn-capture" onclick="captureAndRecognize()" style="display:none"><i class="fas fa-bolt"></i> Recognize</button>
+      <button class="btn btn-danger btn-sm" id="btn-stop" onclick="stopCamera()" style="display:none"><i class="fas fa-stop"></i> Stop</button>
+    </div>
+    <div id="result-card" class="result-card"></div>
+  </div>
+  <div class="card">
+    <div class="card-title" style="margin-bottom:16px">How It Works</div>
+    <div style="display:flex;flex-direction:column;gap:14px;font-size:0.875rem">
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <div style="width:28px;height:28px;background:rgba(0,229,160,0.15);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-family:var(--mono);font-size:0.75rem;color:var(--accent)">1</div>
+        <div><div style="font-weight:600;margin-bottom:2px">Start Camera</div><div style="color:var(--muted)">Activate webcam feed for live capture</div></div>
+      </div>
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <div style="width:28px;height:28px;background:rgba(0,229,160,0.15);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-family:var(--mono);font-size:0.75rem;color:var(--accent)">2</div>
+        <div><div style="font-weight:600;margin-bottom:2px">Liveness Check</div><div style="color:var(--muted)">Anti-spoofing verifies a real face</div></div>
+      </div>
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <div style="width:28px;height:28px;background:rgba(0,229,160,0.15);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-family:var(--mono);font-size:0.75rem;color:var(--accent)">3</div>
+        <div><div style="font-weight:600;margin-bottom:2px">CNN Recognition</div><div style="color:var(--muted)">FaceNet embeddings matched against all students</div></div>
+      </div>
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <div style="width:28px;height:28px;background:rgba(0,229,160,0.15);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-family:var(--mono);font-size:0.75rem;color:var(--accent)">4</div>
+        <div><div style="font-weight:600;margin-bottom:2px">Auto Mark</div><div style="color:var(--muted)">Attendance recorded with AES-encrypted data</div></div>
+      </div>
+    </div>
+    <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border)">
+      <div style="font-size:0.72rem;color:var(--muted);font-family:var(--mono);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.08em">Recent Recognitions</div>
+      <div id="recent-list" style="display:flex;flex-direction:column;gap:6px;font-size:0.82rem;color:var(--muted)">
+        <div>No recognitions yet this session.</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let stream = null;
+let recentList = [];
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video:{width:640,height:480}});
+    document.getElementById('video').srcObject = stream;
+    document.getElementById('btn-start').style.display = 'none';
+    document.getElementById('btn-capture').style.display = '';
+    document.getElementById('btn-stop').style.display = '';
+    document.getElementById('scan-line').style.display = '';
+  } catch(e) {
+    toast('Camera access denied: ' + e.message, 'error');
+  }
+}
+
+function stopCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  document.getElementById('video').srcObject = null;
+  document.getElementById('btn-start').style.display = '';
+  document.getElementById('btn-capture').style.display = 'none';
+  document.getElementById('btn-stop').style.display = 'none';
+  document.getElementById('scan-line').style.display = 'none';
+}
+
+async function captureAndRecognize() {
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const imageData = canvas.toDataURL('image/jpeg', 0.85);
+  document.getElementById('btn-capture').innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+  document.getElementById('btn-capture').disabled = true;
+
+  try {
+    const res = await fetch('/api/admin/recognize', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({image: imageData})
+    });
+    const data = await res.json();
+    showResult(data);
+    if (data.success) {
+      const entry = `<div style="color:var(--accent)"><i class="fas fa-check-circle" style="margin-right:4px"></i>${data.name} — ${data.confidence}</div>`;
+      recentList.unshift(entry);
+      if (recentList.length > 5) recentList.pop();
+      document.getElementById('recent-list').innerHTML = recentList.join('');
+    }
+  } catch(e) {
+    showResult({success:false, error:'Network error: ' + e.message});
+  }
+  document.getElementById('btn-capture').innerHTML = '<i class="fas fa-bolt"></i> Recognize';
+  document.getElementById('btn-capture').disabled = false;
+}
+
+function showResult(data) {
+  const card = document.getElementById('result-card');
+  card.className = 'result-card show ' + (data.success ? 'result-success' : 'result-error');
+  if (data.success) {
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+        <i class="fas fa-check-circle" style="color:var(--accent);font-size:1.3rem"></i>
+        <strong style="color:var(--accent)">${data.already_marked ? 'Already Marked' : 'Attendance Marked!'}</strong>
+      </div>
+      <div style="font-size:0.875rem"><b>${data.name}</b> &nbsp;|&nbsp; ${data.reg_number}</div>
+      <div style="font-size:0.78rem;color:var(--muted);margin-top:4px">Confidence: ${data.confidence}</div>`;
+  } else {
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px">
+        <i class="fas fa-exclamation-circle" style="color:var(--danger);font-size:1.3rem"></i>
+        <span style="color:var(--danger)">${data.error}</span>
+      </div>`;
+  }
+}
+</script>
+{% endblock %}
